@@ -176,7 +176,9 @@
 const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzi_zPSRptyr72CHV9_Zfqu3aIcg1bwdnB9X1RE2aZXXj7tzMuNCNfUX0uPth7-OPw_/exec';
 
 // =============================================
-// ★ 物件名はここに追加するだけ
+// ★ 物件名は scripts/data/parks.csv で管理する
+//    CSVを編集して python3 scripts/update_parks.py を実行すると
+//    parking_quick_access.html と emergency_notice.html の両方に反映される
 // =============================================
 const parks = [
   { id: 'park', name: '駐車場' },

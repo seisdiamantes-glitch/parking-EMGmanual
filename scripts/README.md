@@ -242,3 +242,27 @@ HTMLをブラウザで開き、全選択→コピーしてメール本文に貼�
 
 `safety_check_template.html` の可変部分には `<!--F:ISSUE_NO-->` `ISSUED_AT` `SUMMARY` `EVENT` `WORK`
 `DEADLINE` `NOTE_EXAMPLE` の目印が入っている。手作業で使う場合は 〔…〕 と ○ の部分を書き換えればよい。
+
+---
+
+## 駐車場マスタ（update_parks.py）
+
+駐車場（物件）の一覧は `parking_quick_access.html` と `emergency_notice.html` の両方に入っている。
+物件を追加・名称変更するときは `scripts/data/parks.csv` だけを編集し、スクリプトで2つのHTMLにまとめて反映する。
+
+| ID | 物件名 |
+|---|---|
+| park | 駐車場 |
+| park2 | 駐車場2 |
+
+- 行の順番がそのままボタンの並び順になる。
+- IDは画面内の選択に使う英数字（英字で始める）。一度決めたら変えない。重複はエラーになる。
+- Excelで管理する場合はシート名を「駐車場」にし、A列「ID」・B列「物件名」の見出し行を置く。
+
+```bash
+python3 scripts/update_parks.py            # CSVの内容を2つのHTMLに書き込む
+python3 scripts/update_parks.py --check    # 書き込まずに、HTMLがCSVと一致しているか確認する
+python3 scripts/update_parks.py --workbook parks.xlsx
+```
+
+書き換わるのは各HTMLの `const parks = [` 〜 `];` の中だけ。反映後は2つのHTMLとCSVをまとめてコミットする。
