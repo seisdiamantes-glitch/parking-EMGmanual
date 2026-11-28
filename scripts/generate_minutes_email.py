@@ -21,15 +21,28 @@
 「決定事項」「アクションアイテム」も同様に件数自由（0件なら「特になし」と表示）。
 """
 import argparse
-import csv
-import datetime
 import html
-import re
 import sys
-import unicodedata
 from pathlib import Path
 
-SCRIPT_VERSION = "2026-08-28a"
+from common import (
+    date_prefix,
+    format_datetime,
+    load_workbook,
+    make_record_mapper,
+    normalize_month_day_key,
+    parse_month_day,
+    read_info_csv,
+    read_info_sheet,
+    read_records_csv,
+    read_sheet_records,
+    replace_field,
+    replace_rows,
+    require_sheets,
+    validate_required,
+)
+
+SCRIPT_VERSION = "2026-11-28a"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TEMPLATE = REPO_ROOT / "meeting_minutes_template.html"
@@ -45,8 +58,6 @@ OPTIONAL_INFO_KEYS = [
     "次回場所",
     "次回議題",
 ]
-# 「月日」の項目名として区切り文字だけ違う表記（月/日、月ノ日、月・日 など）を許容する。
-MONTH_DAY_SEPARATORS = "/\\-ノ・　 "
 
 # 「議事録」シートの列名。議事の数は自由（行を増減すればそのまま反映される）。
 MINUTES_REQUIRED_COLUMNS = ["No", "議題"]
@@ -69,8 +80,6 @@ STATUS_BADGES = {
     "完了": ("#27500a", "#eaf3de"),
 }
 DEFAULT_STATUS = "未着手"
-
-WEEKDAY_JA = ["月", "火", "水", "木", "金", "土", "日"]
 
 MINUTES_ITEM_TEMPLATE = """  <tr>
     <td style="padding:0 40px 8px 40px;" class="fluid-pad">
@@ -112,132 +121,15 @@ ACTION_EMPTY = """        <tr>
         </tr>"""
 
 
-def normalize_column(text):
-    """列見出しの全角/半角括弧・空白の違いを吸収して比較できる形にする。"""
-    text = unicodedata.normalize("NFKC", str(text)).strip()
-    for ch in "（）() 　":
-        text = text.replace(ch, "")
-    return text
-
-
-def make_record_mapper(columns):
-    lookup = {normalize_column(c): c for c in columns}
-
-    def mapper(raw):
-        mapped = {}
-        for key, value in raw.items():
-            canonical = lookup.get(normalize_column(key))
-            if canonical:
-                mapped[canonical] = value
-        return {
-            k: (str(mapped[k]).strip() if mapped.get(k) is not None else "")
-            for k in columns
-        }
-
-    return mapper
-
-
 map_minutes_record = make_record_mapper(MINUTES_COLUMNS)
 map_decision_record = make_record_mapper(DECISION_COLUMNS)
 map_action_record = make_record_mapper(ACTION_COLUMNS)
 
 
-def cell_to_str(value):
-    """Excelセルの値を文字列化する。
-
-    - 整数値扱いの小数（5.0など）は末尾の.0を除く。
-    - 「8/28」のように入力してExcelが自動で日付型に変換したセルは
-      "8/28" 形式のテキストに戻す（parse_month_dayが読める形にする）。
-    """
-    if value is None:
-        return ""
-    if isinstance(value, (datetime.datetime, datetime.date)):
-        return f"{value.month}/{value.day}"
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return str(value).strip()
-
-
-def read_info_csv(path):
-    info = {}
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            if not row.get("項目"):
-                continue
-            info[row["項目"].strip()] = (row.get("内容") or "").strip()
-    return info
-
-
-def read_records_csv(path, mapper, columns):
-    records = []
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            record = mapper(row)
-            if not any(record.get(k) for k in columns):
-                continue
-            records.append(record)
-    return records
-
-
-def find_header_row(ws, first_column_name, scan_limit=20):
-    """A列が first_column_name と一致する行を見出し行として探す。"""
-    limit = min(scan_limit, ws.max_row)
-    for row_num, row in enumerate(
-        ws.iter_rows(min_row=1, max_row=limit, values_only=True), start=1
-    ):
-        if row and unicodedata.normalize("NFKC", cell_to_str(row[0])).strip().lower() == first_column_name.lower():
-            return row_num, [cell_to_str(c) for c in row]
-    return None, None
-
-
-def read_sheet_records(ws, first_column_names, mapper, columns):
-    """first_column_names に列挙した候補のいずれかがA列に現れる行を見出し行とみなす。"""
-    if isinstance(first_column_names, str):
-        first_column_names = [first_column_names]
-    header_row_index = header = None
-    for name in first_column_names:
-        header_row_index, header = find_header_row(ws, name)
-        if header is not None:
-            break
-    if header is None:
-        candidates = "」「".join(first_column_names)
-        sys.exit(
-            f'シート「{ws.title}」で見出し行（A列が「{candidates}」のいずれかの行）が見つかりません。'
-        )
-    records = []
-    for row in ws.iter_rows(min_row=header_row_index + 1, values_only=True):
-        if not row or all(v is None for v in row):
-            continue
-        raw = {header[i]: cell_to_str(row[i]) for i in range(min(len(header), len(row)))}
-        record = mapper(raw)
-        if not any(record.get(k) for k in columns):
-            continue
-        records.append(record)
-    return records
-
-
 def read_workbook(path):
-    try:
-        import openpyxl
-    except ImportError:
-        sys.exit(
-            "xlsxファイルを読むには openpyxl が必要です。`pip install openpyxl` を実行してください。"
-        )
-    wb = openpyxl.load_workbook(path, data_only=True)
-    if "会議情報" not in wb.sheetnames:
-        sys.exit('シート「会議情報」が見つかりません。')
-    if "議事録" not in wb.sheetnames:
-        sys.exit('シート「議事録」が見つかりません。')
-
-    info_ws = wb["会議情報"]
-    info = {}
-    for row in info_ws.iter_rows(min_row=2, values_only=True):
-        if not row or row[0] is None:
-            continue
-        key, value = row[0], row[1] if len(row) > 1 else None
-        info[cell_to_str(key)] = cell_to_str(value)
+    wb = load_workbook(path)
+    require_sheets(wb, "会議情報", "議事録")
+    info = read_info_sheet(wb["会議情報"])
 
     minutes = read_sheet_records(wb["議事録"], "No", map_minutes_record, MINUTES_COLUMNS)
 
@@ -254,76 +146,6 @@ def read_workbook(path):
         )
 
     return info, minutes, decisions, actions
-
-
-def strip_separators(text):
-    for ch in MONTH_DAY_SEPARATORS:
-        text = text.replace(ch, "")
-    return text
-
-
-def normalize_info_keys(info):
-    """「月/日」「月ノ日」「月」のように書き方が違う項目名を「月日」に寄せる。"""
-    if "月日" not in info:
-        for key in list(info):
-            if strip_separators(key) == "月日":
-                info["月日"] = info[key]
-                break
-        else:
-            if "月" in info:
-                info["月日"] = info["月"]
-    return info
-
-
-def validate_info(info):
-    missing = [k for k in REQUIRED_INFO_KEYS if not info.get(k)]
-    if missing:
-        found = ", ".join(repr(k) for k in info.keys()) or "(1件も読み取れませんでした)"
-        sys.exit(
-            f"会議情報に不足があります: {', '.join(missing)}\n"
-            f"読み取れた項目名: {found}"
-        )
-
-
-MONTH_DAY_VALUE_RE = re.compile(r"(\d{1,2})\s*[/\-月]\s*(\d{1,2})")
-
-
-def parse_month_day(value):
-    """「9/10」「9-10」「9月10日」など、月日の数字が読み取れる形式から (月, 日) を取り出す。"""
-    text = str(value).strip()
-    m = MONTH_DAY_VALUE_RE.search(text)
-    if m:
-        return int(m.group(1)), int(m.group(2))
-    sys.exit(
-        f"「月日」の値が正しくありません: {value!r}。"
-        "「9/10」または「9月10日」のように月と日の数字を入力してください。"
-    )
-
-
-def format_datetime(year, month, day, time_range):
-    try:
-        d = datetime.date(int(year), month, day)
-    except (TypeError, ValueError):
-        sys.exit(f"「年」の値が正しくありません（年={year!r}）。")
-    weekday = WEEKDAY_JA[d.weekday()]
-    return f"{year}年{month}月{day}日（{weekday}）　{time_range}"
-
-
-def replace_field(text, key, value):
-    pattern = re.compile(r"(<!--F:%s-->)(.*?)(<!--/F-->)" % re.escape(key), re.DOTALL)
-    if not pattern.search(text):
-        sys.exit(f"テンプレートにマーカー <!--F:{key}--> が見つかりません。")
-    return pattern.sub(lambda m: m.group(1) + html.escape(value) + m.group(3), text)
-
-
-def replace_rows(text, marker, rows_html):
-    pattern = re.compile(
-        r"(<!--%s:START-->)(.*?)(<!--%s:END-->)" % (re.escape(marker), re.escape(marker)),
-        re.DOTALL,
-    )
-    if not pattern.search(text):
-        sys.exit(f"テンプレートにマーカー <!--{marker}:START--> が見つかりません。")
-    return pattern.sub(lambda m: m.group(1) + "\n" + rows_html + "\n" + m.group(3), text)
 
 
 def build_minutes_blocks(items):
@@ -426,8 +248,8 @@ def main():
     else:
         parser.error("--workbook か、--info と --minutes の組み合わせのいずれかを指定してください。")
 
-    info = normalize_info_keys(info)
-    validate_info(info)
+    info = normalize_month_day_key(info)
+    validate_required(info, REQUIRED_INFO_KEYS)
     month, day = parse_month_day(info["月日"])
 
     title = info.get("件名") or f"【{info['年']}年{month}月度】定例会議 議事録"
@@ -462,8 +284,7 @@ def main():
 
     output = args.output
     if output is None:
-        date_prefix = f"{info['年']}{str(month).zfill(2)}{str(day).zfill(2)}"
-        output = REPO_ROOT / "output" / f"{date_prefix}_meeting_minutes.html"
+        output = REPO_ROOT / "output" / f"{date_prefix(info['年'], month, day)}_meeting_minutes.html"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text, encoding="utf-8")
     print(f"生成しました: {output}")
