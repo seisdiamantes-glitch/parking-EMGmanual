@@ -1,0 +1,16 @@
+{
+  "name": "emergency-media-upload",
+  "version": "1.0.0",
+  "description": "緊急ポータルの写真・動画を GCS に受け付け、Notion に記録する Cloud Run functions",
+  "main": "index.js",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "functions-framework --target=mediaUpload",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@google-cloud/functions-framework": "^3.4.0",
+    "@google-cloud/storage": "^7.12.0"
+  }
+}

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>写真・動画の共有</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f3; --bg3: #eeede8;
+    --text: #1a1a18; --text2: #73726c; --text3: #9c9a92;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --accent: #5B2A9E; --accent-bg: #F1EAFB; --accent-border: #A98BD6;
+    --danger-text: #A32D2D; --danger-bg: #FCEBEB;
+    --safe-text: #27500A; --safe-bg: #EAF3DE;
+    --radius: 8px; --radius-lg: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1c; --bg2: #2a2a28; --bg3: #323230;
+      --text: #e8e6de; --text2: #9c9a92; --text3: #73726c;
+      --border: rgba(255,255,255,0.12); --border2: rgba(255,255,255,0.22);
+      --accent: #C3A6F0; --accent-bg: #2c2240; --accent-border: #7A5CB0;
+      --danger-text: #F0A0A0; --danger-bg: #3a1717;
+      --safe-text: #97C459; --safe-bg: #1a2e10;
+    }
+  }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, 'Hiragino Sans', 'Yu Gothic', sans-serif; font-size: 15px; min-height: 100vh; padding: 16px; }
+  .container { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { font-size: 12px; color: var(--text3); margin-bottom: 16px; line-height: 1.6; }
+  .back { display: inline-block; font-size: 12px; color: var(--text2); margin-bottom: 12px; text-decoration: none; }
+
+  .gallery-link { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--bg2); color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600; margin-bottom: 18px; }
+  .gallery-link span:last-child { margin-left: auto; opacity: .6; }
+
+  .section { border: 0.5px solid var(--border2); border-radius: var(--radius-lg); padding: 14px 16px 16px; margin-bottom: 14px; }
+  .field-label { font-size: 11px; font-weight: 600; color: var(--text2); margin: 12px 0 6px; }
+  .field-label:first-child { margin-top: 0; }
+  .hint { font-size: 11px; color: var(--text3); margin-top: 4px; line-height: 1.5; }
+
+  .park-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .park-chip { padding: 7px 14px; border-radius: 20px; border: 0.5px solid var(--border2); background: var(--bg); color: var(--text2); font-size: 12.5px; cursor: pointer; }
+  .park-chip.active { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-border); font-weight: 600; }
+  .text-input, .text-area { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg2); color: var(--text); outline: none; font-family: inherit; }
+  .text-input:focus, .text-area:focus { border-color: var(--accent-border); }
+  .text-area { min-height: 64px; resize: vertical; }
+
+  .slot { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 0.5px solid var(--border); }
+  .slot:first-of-type { border-top: none; }
+  .thumb { width: 56px; height: 56px; border-radius: var(--radius); background: var(--bg3); display: flex; align-items: center; justify-content: center; font-size: 22px; overflow: hidden; flex-shrink: 0; }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; }
+  .slot-body { flex: 1; min-width: 0; }
+  .slot-name { font-size: 13px; font-weight: 600; }
+  .slot-file { font-size: 11px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 4px; border-radius: 2px; background: var(--bg3); margin-top: 6px; overflow: hidden; display: none; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .slot-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .pick-btn, .clear-btn { font-size: 12px; padding: 7px 12px; border-radius: 20px; border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); cursor: pointer; font-family: inherit; }
+  .clear-btn { color: var(--text3); display: none; }
+  .slot.has-file .clear-btn { display: inline-block; }
+  .slot input[type=file] { display: none; }
+
+  .send-btn, .share-btn { width: 100%; padding: 13px; border-radius: var(--radius); border: none; font-size: 15px; font-weight: 700; color: #fff; background: #5B2A9E; cursor: pointer; font-family: inherit; }
+  .send-btn:disabled { opacity: .55; cursor: default; }
+  .status-msg { font-size: 12.5px; margin-top: 10px; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius); display: none; }
+  .status-msg.show { display: block; }
+  .status-msg.error { background: var(--danger-bg); color: var(--danger-text); }
+  .status-msg.ok { background: var(--safe-bg); color: var(--safe-text); }
+
+  .done { display: none; margin-top: 14px; }
+  .done.show { display: block; }
+  .done-row { display: flex; gap: 8px; }
+  .done-row > * { flex: 1; }
+  .open-btn { display: flex; align-items: center; justify-content: center; padding: 13px; border-radius: var(--radius); border: 0.5px solid var(--border2); color: var(--text); text-decoration: none; font-size: 14px; font-weight: 700; }
+  .again-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: var(--radius); border: none; background: none; color: var(--text2); font-size: 13px; cursor: pointer; font-family: inherit; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="container">
+  <a class="back" href="emergency_portal.html">← 緊急対応の窓に戻る</a>
+  <h1>📷 写真・動画の共有</h1>
+  <p class="subtitle">現場の写真を最大2枚、動画を1本送れます。送った内容は Notion のページで一覧できます。</p>
+
+  <a class="gallery-link" id="galleryLink" href="#" target="_blank" rel="noopener">
+    <span>📘</span><span>これまでの写真・動画を Notion で見る</span><span>↗</span>
+  </a>
+
+  <div class="section">
+    <div class="field-label">駐車場を選ぶ</div>
+    <div class="park-row" id="parkRow"></div>
+    <div class="field-label">お名前（任意）</div>
+    <input class="text-input" type="text" id="name" placeholder="例：山田" autocomplete="name">
+    <div class="field-label">状況（任意・一言で）</div>
+    <textarea class="text-area" id="note" placeholder="例：精算機の前が冠水している"></textarea>
+  </div>
+
+  <div class="section" id="slots">
+    <div class="slot" data-slot="photo1" data-kind="image">
+      <div class="thumb">🖼️</div>
+      <div class="slot-body">
+        <div class="slot-name">写真1</div>
+        <div class="slot-file">未選択</div>
+        <div class="bar"><div></div></div>
+      </div>
+      <div class="slot-actions">
+        <button class="clear-btn" type="button">取消</button>
+        <button class="pick-btn" type="button">選ぶ</button>
+      </div>
+      <input type="file" accept="image/*">
+    </div>
+    <div class="slot" data-slot="photo2" data-kind="image">
+      <div class="thumb">🖼️</div>
+      <div class="slot-body">
+        <div class="slot-name">写真2</div>
+        <div class="slot-file">未選択</div>
+        <div class="bar"><div></div></div>
+      </div>
+      <div class="slot-actions">
+        <button class="clear-btn" type="button">取消</button>
+        <button class="pick-btn" type="button">選ぶ</button>
+      </div>
+      <input type="file" accept="image/*">
+    </div>
+    <div class="slot" data-slot="video" data-kind="video">
+      <div class="thumb">🎬</div>
+      <div class="slot-body">
+        <div class="slot-name">動画</div>
+        <div class="slot-file">未選択</div>
+        <div class="bar"><div></div></div>
+      </div>
+      <div class="slot-actions">
+        <button class="clear-btn" type="button">取消</button>
+        <button class="pick-btn" type="button">選ぶ</button>
+      </div>
+      <input type="file" accept="video/mp4,video/quicktime,video/*">
+    </div>
+    <p class="hint" id="limitHint"></p>
+  </div>
+
+  <div class="section">
+    <div class="field-label">合言葉</div>
+    <input class="text-input" type="password" id="passcode" placeholder="管理者から聞いた合言葉" autocomplete="off">
+    <p class="hint">この端末に記憶されるので、次回から入力は不要です。</p>
+  </div>
+
+  <button class="send-btn" type="button" id="sendBtn">送信する</button>
+  <div class="status-msg" id="status"></div>
+
+  <div class="done" id="done">
+    <div class="done-row">
+      <a class="open-btn" id="openNotion" href="#" target="_blank" rel="noopener">Notion で見る ↗</a>
+      <button class="share-btn" type="button" id="shareBtn">共有する</button>
+    </div>
+    <button class="again-btn" type="button" id="againBtn">続けて別の写真を送る</button>
+  </div>
+</div>
+
+<script>
+// =============================================
+// ★ 設定（受付プログラムをデプロイしたら書き換える）
+//   手順: functions/media_upload/README.md
+// =============================================
+const MEDIA_API_URL = 'PASTE_YOUR_FUNCTION_URL_HERE';           // 例: https://media-upload-xxxxx-an.a.run.app
+const NOTION_GALLERY_URL = 'PASTE_YOUR_NOTION_PAGE_URL_HERE';   // 写真を一覧する Notion ページの共有リンク
+const MAX_IMAGE_MB = 20;   // 受付プログラムの MAX_IMAGE_MB と合わせる
+const MAX_VIDEO_MB = 300;  // 受付プログラムの MAX_VIDEO_MB と合わせる
+
+// ★ 物件名はここに追加するだけ（emergency_notice.html と同じ一覧）
+const parks = [
+  { id: 'park', name: '駐車場' },
+  { id: 'park2', name: '駐車場2' },
+  { id: 'park3', name: 'パーキング3' },
+];
+
+const PASSCODE_KEY = 'emgMediaPasscode';
+const $ = id => document.getElementById(id);
+const statusEl = $('status');
+const sendBtn = $('sendBtn');
+const isConfigured = !MEDIA_API_URL.startsWith('PASTE_');
+const hasGallery = !NOTION_GALLERY_URL.startsWith('PASTE_');
+
+$('limitHint').textContent = `写真は1枚${MAX_IMAGE_MB}MBまで、動画は${MAX_VIDEO_MB}MBまで（スマホで1〜2分ほど）。1つ以上選べば送れます。`;
+if (hasGallery) $('galleryLink').href = NOTION_GALLERY_URL;
+else $('galleryLink').style.display = 'none';
+
+try { $('passcode').value = localStorage.getItem(PASSCODE_KEY) || ''; } catch (e) {}
+
+function showStatus(text, kind) {
+  statusEl.textContent = text;
+  statusEl.className = 'status-msg show ' + (kind || '');
+}
+
+// ---------- 駐車場 ----------
+let selectedPark = null;
+parks.forEach(p => {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'park-chip';
+  chip.textContent = p.name;
+  chip.onclick = () => {
+    selectedPark = selectedPark === p.id ? null : p.id;
+    document.querySelectorAll('.park-chip').forEach(c => c.classList.remove('active'));
+    if (selectedPark) chip.classList.add('active');
+  };
+  $('parkRow').appendChild(chip);
+});
+
+// ---------- ファイル選択 ----------
+const chosen = {}; // slot -> File
+
+function guessType(file) {
+  if (file.type) return file.type.toLowerCase();
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime' }[ext] || '';
+}
+
+function resetSlot(slotEl) {
+  const slot = slotEl.dataset.slot;
+  delete chosen[slot];
+  slotEl.classList.remove('has-file');
+  slotEl.querySelector('input').value = '';
+  slotEl.querySelector('.slot-file').textContent = '未選択';
+  slotEl.querySelector('.thumb').textContent = slotEl.dataset.kind === 'image' ? '🖼️' : '🎬';
+  slotEl.querySelector('.bar').style.display = 'none';
+  slotEl.querySelector('.bar > div').style.width = '0';
+}
+
+document.querySelectorAll('.slot').forEach(slotEl => {
+  const input = slotEl.querySelector('input');
+  slotEl.querySelector('.pick-btn').onclick = () => input.click();
+  slotEl.querySelector('.clear-btn').onclick = () => resetSlot(slotEl);
+  input.onchange = () => {
+    const file = input.files[0];
+    if (!file) return;
+    const kind = slotEl.dataset.kind;
+    const maxMb = kind === 'image' ? MAX_IMAGE_MB : MAX_VIDEO_MB;
+    if (!guessType(file).startsWith(kind + '/')) {
+      showStatus(kind === 'image' ? '写真の欄には画像を選んでください' : '動画の欄には動画を選んでください', 'error');
+      input.value = '';
+      return;
+    }
+    if (file.size > maxMb * 1024 * 1024) {
+      showStatus(`${slotEl.querySelector('.slot-name').textContent}が大きすぎます（${(file.size / 1048576).toFixed(0)}MB、上限${maxMb}MB）`, 'error');
+      input.value = '';
+      return;
+    }
+    statusEl.className = 'status-msg';
+    chosen[slotEl.dataset.slot] = file;
+    slotEl.classList.add('has-file');
+    slotEl.querySelector('.slot-file').textContent = `${file.name}（${(file.size / 1048576).toFixed(1)}MB）`;
+    const thumb = slotEl.querySelector('.thumb');
+    thumb.textContent = '';
+    const el = document.createElement(kind === 'image' ? 'img' : 'video');
+    el.src = URL.createObjectURL(file);
+    if (kind === 'video') { el.muted = true; el.playsInline = true; }
+    el.onerror = () => { thumb.textContent = kind === 'image' ? '🖼️' : '🎬'; };
+    thumb.appendChild(el);
+  };
+});
+
+// ---------- 送信 ----------
+async function api(path, body) {
+  const res = await fetch(MEDIA_API_URL.replace(/\/+$/, '') + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `受付でエラーが起きました（${res.status}）`);
+  return data;
+}
+
+function putFile(upload, file, barEl) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', upload.url);
+    Object.entries(upload.headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.upload.onprogress = e => { if (e.lengthComputable) barEl.style.width = (e.loaded / e.total * 100) + '%'; };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? (barEl.style.width = '100%', resolve()) : reject(new Error(`アップロードに失敗しました（${xhr.status}）`)));
+    xhr.onerror = () => reject(new Error('通信が切れました。電波の良い場所で再度お試しください'));
+    xhr.send(file);
+  });
+}
+
+let lastNotionUrl = null;
+
+sendBtn.onclick = async () => {
+  if (!isConfigured) { showStatus('送信先が未設定です。管理者にご連絡ください（受付プログラムのURL未設定）', 'error'); return; }
+  const slots = Object.keys(chosen);
+  if (slots.length === 0) { showStatus('写真か動画を1つ以上選んでください', 'error'); return; }
+  const passcode = $('passcode').value.trim();
+  if (!passcode) { showStatus('合言葉を入力してください', 'error'); return; }
+
+  sendBtn.disabled = true;
+  sendBtn.textContent = '送信中…';
+  showStatus('送信しています。画面を閉じずにお待ちください。');
+
+  try {
+    const files = slots.map(slot => ({ slot, type: guessType(chosen[slot]), size: chosen[slot].size }));
+    const signed = await api('/sign', { passcode, files });
+    try { localStorage.setItem(PASSCODE_KEY, passcode); } catch (e) {}
+
+    await Promise.all(signed.uploads.map(u => {
+      const slotEl = document.querySelector(`.slot[data-slot="${u.slot}"]`);
+      const bar = slotEl.querySelector('.bar');
+      bar.style.display = 'block';
+      return putFile(u, chosen[u.slot], bar.firstElementChild);
+    }));
+
+    const park = parks.find(p => p.id === selectedPark);
+    const result = await api('/complete', {
+      passcode,
+      uploadId: signed.uploadId,
+      park: park ? park.name : '',
+      name: $('name').value.trim(),
+      note: $('note').value.trim(),
+      objects: signed.uploads.map(u => ({ objectName: u.objectName })),
+    });
+
+    lastNotionUrl = result.notionUrl || (hasGallery ? NOTION_GALLERY_URL : null);
+    if (result.notionError) showStatus('写真・動画は保存しました。ただし ' + result.notionError, 'error');
+    else showStatus('送信しました。Notion に記録されています。', 'ok');
+    if (lastNotionUrl) {
+      $('openNotion').href = lastNotionUrl;
+      $('done').classList.add('show');
+    }
+    sendBtn.style.display = 'none';
+  } catch (err) {
+    if (/合言葉/.test(err.message)) { try { localStorage.removeItem(PASSCODE_KEY); } catch (e) {} }
+    showStatus(err.message || '送信に失敗しました', 'error');
+  } finally {
+    sendBtn.disabled = false;
+    sendBtn.textContent = '送信する';
+  }
+};
+
+// ---------- 共有 ----------
+$('shareBtn').onclick = async () => {
+  if (!lastNotionUrl) return;
+  const park = parks.find(p => p.id === selectedPark);
+  const text = `【緊急】現場の写真・動画を共有します${park ? '（' + park.name + '）' : ''}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: '緊急時の写真・動画', text, url: lastNotionUrl }); } catch (e) {}
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${lastNotionUrl}`);
+    showStatus('リンクをコピーしました。LINE やメールに貼り付けて送ってください。', 'ok');
+  } catch (e) {
+    window.prompt('このリンクをコピーして共有してください', lastNotionUrl);
+  }
+};
+
+$('againBtn').onclick = () => {
+  document.querySelectorAll('.slot').forEach(resetSlot);
+  $('note').value = '';
+  $('done').classList.remove('show');
+  statusEl.className = 'status-msg';
+  sendBtn.style.display = '';
+};
+</script>
+</body>
+</html>
