@@ -10,6 +10,8 @@
 
 出力先は省略時、リポジトリ直下の <発信日YYYYMMDD>_emergency-<号数2桁>.html
 （例：20260824_emergency-02.html）。GitHub Pages でそのまま公開できる場所に置く。
+このとき「緊急対応の窓」（emergency_portal.html）の安否確認サイトのリンクも今回の号に
+書き換える（--no-portal で書き換えない）。
 ブラウザで開いて全選択→コピーし、メールソフトの本文に貼り付けて送信する。
 
 入力フォーマットは scripts/sample_data/safety_check.csv を参照。
@@ -32,10 +34,11 @@ from common import (
     validate_required,
 )
 
-SCRIPT_VERSION = "2026-11-28a"
+SCRIPT_VERSION = "2026-11-28b"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TEMPLATE = REPO_ROOT / "safety_check_template.html"
+PORTAL = REPO_ROOT / "emergency_portal.html"
 SHEET_NAME = "安否確認"
 
 REQUIRED_KEYS = ["号数", "年", "発信月日", "発信時刻", "発生事象", "状況説明", "本日の勤務", "回答期限"]
@@ -47,6 +50,9 @@ COMPANY = "日本タウンマネージメント株式会社"
 FORM_LINK_RE = re.compile(
     r'href="(https://docs\.google\.com/forms/[^"?]+)\?usp=pp_url&amp;(entry\.\d+)=([^"]*)"'
 )
+# 緊急対応の窓（emergency_portal.html）の「安否確認サイト」カードのリンクと説明文。
+PORTAL_LINK_RE = re.compile(r'(href="[^"]*/)(\d{8}_emergency-(\d+)\.html)(")')
+PORTAL_SUB_RE = re.compile(r"\d{8}_emergency-\d+\.html（最新版・第\d+号）")
 TIME_RE = re.compile(r"^\s*(\d{1,2})\s*[:：時]\s*(\d{1,2})?\s*分?\s*$")
 
 
@@ -111,6 +117,32 @@ def replace_form_links(text, form_base, entry_id):
     return text
 
 
+def update_portal(filename, issue_no):
+    """緊急対応の窓の「安否確認サイト」を、今回生成した号へのリンクに差し替える。"""
+    if not PORTAL.exists():
+        print(f"緊急対応の窓が見つからないため、リンクは更新していません: {PORTAL.name}")
+        return
+    text = PORTAL.read_text(encoding="utf-8")
+    links = PORTAL_LINK_RE.findall(text)
+    if len(links) != 1 or not PORTAL_SUB_RE.search(text):
+        print(f"{PORTAL.name} の安否確認サイトのリンクが見つからない（または複数ある）ため、更新していません。")
+        return
+    current_file, current_no = links[0][1], int(links[0][2])
+    if current_file == filename:
+        print(f"緊急対応の窓は既に {filename} を指しています。")
+        return
+    if issue_no < current_no:
+        print(
+            f"緊急対応の窓は第{current_no}号（{current_file}）を指しており、今回の第{issue_no}号より新しいため、"
+            "リンクは更新していません。"
+        )
+        return
+    text = PORTAL_LINK_RE.sub(lambda m: m.group(1) + filename + m.group(4), text)
+    text = PORTAL_SUB_RE.sub(f"{filename}（最新版・第{issue_no}号）", text)
+    PORTAL.write_text(text, encoding="utf-8")
+    print(f"緊急対応の窓のリンクを更新しました: {current_file} → {filename}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -120,6 +152,11 @@ def main():
     parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE, help="元になるHTMLテンプレート")
     parser.add_argument(
         "--output", type=Path, help="出力先HTMLファイル（省略時はリポジトリ直下の YYYYMMDD_emergency-NN.html）"
+    )
+    parser.add_argument(
+        "--no-portal",
+        action="store_true",
+        help="緊急対応の窓（emergency_portal.html）のリンクを更新しない",
     )
     args = parser.parse_args()
 
@@ -162,6 +199,10 @@ def main():
     output.write_text(text, encoding="utf-8")
     print(f"件名: {title.split('｜')[0]}")
     print(f"生成しました: {output}")
+
+    # 公開場所（リポジトリ直下）に出力したときだけ、緊急対応の窓のリンクも最新号に合わせる。
+    if not args.no_portal and output.resolve().parent == REPO_ROOT:
+        update_portal(output.name, issue_no)
 
 
 if __name__ == "__main__":

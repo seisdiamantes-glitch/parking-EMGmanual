@@ -230,6 +230,15 @@ python3 scripts/generate_safety_check_email.py --workbook safety_check.xlsx
 出力はリポジトリ直下の `<発信日YYYYMMDD>_emergency-<号数2桁>.html`（例：`20260824_emergency-03.html`）。
 GitHub Pages で公開する場所なので、そのままコミットすればURLで開ける。保存先を変えたいときは `--output` を指定する。
 
+### 緊急対応の窓のリンクも自動で更新
+
+リポジトリ直下に出力したときは、`emergency_portal.html`（緊急対応の窓）の「安否確認サイト」のリンクと
+「○○.html（最新版・第○号）」の表示も今回の号に書き換わる。新しい号のHTMLと `emergency_portal.html` を
+まとめてコミット・プッシュすれば、窓から最新号が開ける。
+
+- 窓が既に今回より新しい号を指している場合（古い号を作り直したときなど）は書き換えない。
+- 書き換えたくないときは `--no-portal` を付ける。`--output` で別の場所に出力したときも書き換えない。
+
 HTMLをブラウザで開き、全選択→コピーしてメール本文に貼り付ける手順は会議メールと同じ。
 
 ### 回答フォームのリンク
