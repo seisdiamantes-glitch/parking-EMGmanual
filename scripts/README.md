@@ -1,7 +1,9 @@
-# 議事次第・議事録メール生成スクリプト
+# HTMLメール・ページ生成スクリプト
 
 - `generate_agenda_email.py` … `meeting_agenda_template.html` に会議情報と議題を流し込み、開催前に送る「議事次第」メールHTMLを生成
 - `generate_minutes_email.py` … `meeting_minutes_template.html` に会議情報と審議内容・決定事項・アクションアイテムを流し込み、開催後に送る「議事録」メールHTMLを生成
+- `generate_safety_check_email.py` … `safety_check_template.html` に号数・発生事象・勤務指示・回答期限などを流し込み、「安否確認（緊急通達）」メールHTMLを生成
+- `common.py` … 上記スクリプトが共通で使う読み込み・日付・差し込み処理（直接実行はしない）
 
 いずれもスプレッドシート（Excel または CSV）から自動で流し込む。「会議情報」シートは両スクリプトで共通の
 `meeting_data.xlsx` を使い回せる（議事録側だけで使う項目は議事次第スクリプトからは無視される）。
@@ -187,3 +189,56 @@ python3 scripts/generate_minutes_email.py \
 「決定事項」は `<!--ROWS:DECISIONS:START-->`〜`:END-->`、「議題ごとの審議内容」は
 `<!--ROWS:MINUTES:START-->`〜`:END-->`、「アクションアイテム」は `<!--ROWS:ACTIONS:START-->`〜
 `:END-->` の間がそれぞれ丸ごと置き換えられる。
+
+---
+
+## 安否確認メール（generate_safety_check_email.py）
+
+`safety_check_template.html`（`20260825_emergency-02.html` を元にしたテンプレート）に、発令ごとに
+変わる項目だけを流し込んで安否確認メールHTMLを作る。毎回HTMLを直接書き換える必要がなくなる。
+
+### 入力（CSV または Excel）
+
+`scripts/sample_data/safety_check.csv` をコピーして書き換える（第2号の内容が入っている）。
+Excelの場合はシート名を「安否確認」にし、A列=項目 / B列=内容（1行目は見出し）で同じ内容を入れる。
+
+| 項目 | 内容 | 必須 |
+|---|---|---|
+| 号数 | 3（「第3号」と書いてもよい） | ○ |
+| 年 | 2026 | ○ |
+| 発信月日 | 8/24（「8月24日」でも可） | ○ |
+| 発信時刻 | 6:00 | ○ |
+| 発生事象 | 地震 | ○ |
+| 状況説明 | 冒頭「社員の皆さまへ」の次に入る説明文 | ○ |
+| 本日の勤務 | 出社を見合わせ、自宅待機としてください | ○ |
+| 回答期限 | 8月24日 12:00（このあとに「まで。」が続く） | ○ |
+| 補足の記入例 | 空欄ならテンプレートの例文のまま | |
+| フォームURL | 回答フォームを変えるときだけ。空欄なら今のフォームのまま | |
+| 回答項目ID | フォームの「状況」項目の `entry.数字`。フォームを変えたときだけ | |
+
+ヘッダーの「第○号 / YYYY.MM.DD HH:MM」と、メールの件名（`<title>`）「【緊急通達】安否確認のご連絡（第○号）」は
+号数と発信日時から自動で作られる。
+
+### 実行
+
+```bash
+python3 scripts/generate_safety_check_email.py --info safety_check.csv
+# Excelの場合
+python3 scripts/generate_safety_check_email.py --workbook safety_check.xlsx
+```
+
+出力はリポジトリ直下の `<発信日YYYYMMDD>_emergency-<号数2桁>.html`（例：`20260824_emergency-03.html`）。
+GitHub Pages で公開する場所なので、そのままコミットすればURLで開ける。保存先を変えたいときは `--output` を指定する。
+
+HTMLをブラウザで開き、全選択→コピーしてメール本文に貼り付ける手順は会議メールと同じ。
+
+### 回答フォームのリンク
+
+3つのボタン（無事です／支援が必要です／支援は不要です）は、Googleフォームの事前入力リンクになっている。
+「フォームURL」「回答項目ID」を入れると、3つのボタンのリンク先がまとめて付け替わる（回答の選択肢はそのまま）。
+回答項目IDは、フォーム編集画面の「事前入力したURLを取得」で作ったURLの `entry.数字` の部分。
+
+### テンプレートの仕組み
+
+`safety_check_template.html` の可変部分には `<!--F:ISSUE_NO-->` `ISSUED_AT` `SUMMARY` `EVENT` `WORK`
+`DEADLINE` `NOTE_EXAMPLE` の目印が入っている。手作業で使う場合は 〔…〕 と ○ の部分を書き換えればよい。
